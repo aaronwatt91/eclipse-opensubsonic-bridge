@@ -1,0 +1,25 @@
+name: Eclipse OpenSubsonic Bridge
+description: OpenSubsonic server bridging any Eclipse Music addon (e.g. NullBeat / Nebula) to Music Assistant
+version: "1.0.0"
+slug: eclipse_bridge
+init: false
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+  - i386
+ports:
+  4533/tcp: 4533
+ports_description:
+  4533/tcp: OpenSubsonic API port for Music Assistant
+options:
+  addon_url: ""
+  username: "admin"
+  password: "changeme"
+  extra_query_params: ""
+schema:
+  addon_url: str
+  username: str
+  password: password
+  extra_query_params: str?
