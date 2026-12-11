@@ -1,6 +1,6 @@
 name: Eclipse OpenSubsonic Bridge
 description: OpenSubsonic server bridging any Eclipse Music addon (e.g. NullBeat / Nebula) to Music Assistant
-version: "1.0.1"
+version: "1.0.2"
 slug: eclipse_bridge
 init: false
 arch:

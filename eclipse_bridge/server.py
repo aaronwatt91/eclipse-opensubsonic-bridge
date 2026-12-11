@@ -189,9 +189,9 @@ class EclipseBridge:
         return artist
 
 
-def subsonic_response(request: web.Request, body: dict, status: str = "ok") -> web.Response:
+def subsonic_response(params: dict, body: dict, status: str = "ok") -> web.Response:
     """Format response as Subsonic JSON or XML based on ?f= parameter."""
-    fmt = request.query.get("f", "xml").lower()
+    fmt = params.get("f", "xml").lower()
     payload = {
         "status": status,
         "version": SUBSONIC_VERSION,
@@ -234,8 +234,8 @@ def subsonic_response(request: web.Request, body: dict, status: str = "ok") -> w
     return web.Response(body=xml_bytes, content_type="application/xml")
 
 
-def subsonic_error(request: web.Request, code: int, message: str) -> web.Response:
-    return subsonic_response(request, {"error": {"code": code, "message": message}}, status="failed")
+def subsonic_error(params: dict, code: int, message: str) -> web.Response:
+    return subsonic_response(params, {"error": {"code": code, "message": message}}, status="failed")
 
 
 def make_app(bridge: EclipseBridge) -> web.Application:
@@ -243,21 +243,28 @@ def make_app(bridge: EclipseBridge) -> web.Application:
 
     async def handle_rest(request: web.Request) -> web.StreamResponse:
         action = request.match_info["action"].removesuffix(".view")
-        if not bridge.check_auth(request.query):
-            return subsonic_error(request, 40, "Wrong username or password.")
+        params = dict(request.query)
+        if request.method == "POST":
+            try:
+                post_data = await request.post()
+                params.update({k: str(v) for k, v in post_data.items()})
+            except Exception:
+                pass
+        if not bridge.check_auth(params):
+            return subsonic_error(params, 40, "Wrong username or password.")
 
         if action == "ping":
-            return subsonic_response(request, {})
+            return subsonic_response(params, {})
 
         if action == "getLicense":
-            return subsonic_response(request, {"license": {"valid": True}})
+            return subsonic_response(params, {"license": {"valid": True}})
 
         if action == "getOpenSubsonicExtensions":
-            return subsonic_response(request, {"openSubsonicExtensions": []})
+            return subsonic_response(params, {"openSubsonicExtensions": []})
 
         if action == "getUser":
-            uname = request.query.get("username") or bridge.username
-            return subsonic_response(request, {
+            uname = params.get("username") or bridge.username
+            return subsonic_response(params, {
                 "user": {
                     "username": uname,
                     "scrobblingEnabled": False,
@@ -277,81 +284,81 @@ def make_app(bridge: EclipseBridge) -> web.Application:
             })
 
         if action == "getScanStatus":
-            return subsonic_response(request, {"scanStatus": {"scanning": False, "count": len(bridge.tracks)}})
+            return subsonic_response(params, {"scanStatus": {"scanning": False, "count": len(bridge.tracks)}})
 
         if action == "getGenres":
-            return subsonic_response(request, {"genres": {"genre": []}})
+            return subsonic_response(params, {"genres": {"genre": []}})
 
         if action in ("getStarred", "getStarred2"):
             key = "starred2" if action == "getStarred2" else "starred"
-            return subsonic_response(request, {key: {"artist": [], "album": [], "song": []}})
+            return subsonic_response(params, {key: {"artist": [], "album": [], "song": []}})
 
         if action in ("getPodcasts", "getInternetRadioStations", "getBookmarks"):
-            return subsonic_response(request, {})
+            return subsonic_response(params, {})
 
         if action == "getMusicFolders":
             return subsonic_response(
-                request, {"musicFolders": {"musicFolder": [{"id": 1, "name": "Eclipse"}]}}
+                params, {"musicFolders": {"musicFolder": [{"id": 1, "name": "Eclipse"}]}}
             )
 
         if action in ("getIndexes", "getArtists"):
             artists = list(bridge.artists.values())
             if action == "getIndexes":
-                return subsonic_response(request, {"indexes": {"lastModified": 0, "index": []}})
+                return subsonic_response(params, {"indexes": {"lastModified": 0, "index": []}})
             return subsonic_response(
-                request, {"artists": {"index": [{"name": "A-Z", "artist": artists}] if artists else []}}
+                params, {"artists": {"index": [{"name": "A-Z", "artist": artists}] if artists else []}}
             )
 
         if action in ("getAlbumList", "getAlbumList2"):
             key = "albumList2" if action == "getAlbumList2" else "albumList"
-            return subsonic_response(request, {key: {"album": list(bridge.albums.values())[:50]}})
+            return subsonic_response(params, {key: {"album": list(bridge.albums.values())[:50]}})
 
         if action in ("getPlaylists", "getPlaylist"):
             if action == "getPlaylists":
-                return subsonic_response(request, {"playlists": {"playlist": []}})
-            return subsonic_error(request, 70, "Playlist not found")
+                return subsonic_response(params, {"playlists": {"playlist": []}})
+            return subsonic_error(params, 70, "Playlist not found")
 
         if action in ("search3", "search2"):
-            q = (request.query.get("query") or "").strip().strip('"')
+            q = (params.get("query") or "").strip().strip('"')
             if not q:
                 key = "searchResult3" if action == "search3" else "searchResult2"
-                return subsonic_response(request, {key: {"artist": [], "album": [], "song": []}})
+                return subsonic_response(params, {key: {"artist": [], "album": [], "song": []}})
             data = await bridge.fetch_json("/search", {"q": q})
             songs = [s for t in data.get("tracks", []) if (s := bridge._cache_track(t))]
             albums = [a for al in data.get("albums", []) if (a := bridge._cache_album(al))]
             artists = [ar for a in data.get("artists", []) if (ar := bridge._cache_artist(a))]
             key = "searchResult3" if action == "search3" else "searchResult2"
-            return subsonic_response(request, {key: {"artist": artists, "album": albums, "song": songs}})
+            return subsonic_response(params, {key: {"artist": artists, "album": albums, "song": songs}})
 
         if action == "getSong":
-            sid = request.query.get("id", "")
+            sid = params.get("id", "")
             song = bridge.tracks.get(sid)
             if not song:
-                return subsonic_error(request, 70, "Song not found")
-            return subsonic_response(request, {"song": song})
+                return subsonic_error(params, 70, "Song not found")
+            return subsonic_response(params, {"song": song})
 
         if action == "getAlbum":
-            aid = request.query.get("id", "")
+            aid = params.get("id", "")
             data = await bridge.fetch_json(f"/album/{aid}")
             album = bridge._cache_album(data) if data else bridge.albums.get(aid)
             if not album:
-                return subsonic_error(request, 70, "Album not found")
+                return subsonic_error(params, 70, "Album not found")
             songs = [s for t in (data.get("tracks") or []) if (s := bridge._cache_track(t))]
-            return subsonic_response(request, {"album": {**album, "song": songs}})
+            return subsonic_response(params, {"album": {**album, "song": songs}})
 
         if action == "getArtist":
-            arid = request.query.get("id", "")
+            arid = params.get("id", "")
             data = await bridge.fetch_json(f"/artist/{arid}")
             artist = bridge._cache_artist(data) if data else bridge.artists.get(arid)
             if not artist:
-                return subsonic_error(request, 70, "Artist not found")
+                return subsonic_error(params, 70, "Artist not found")
             albums = [a for al in (data.get("albums") or []) if (a := bridge._cache_album(al))]
             for t in data.get("topTracks") or []:
                 bridge._cache_track(t)
-            return subsonic_response(request, {"artist": {**artist, "album": albums}})
+            return subsonic_response(params, {"artist": {**artist, "album": albums}})
 
         if action == "getCoverArt":
-            cid = request.query.get("id", "")
+            cid = params.get("id", "")
             art_url = bridge.artwork.get(cid)
             if not art_url or not bridge.session:
                 raise web.HTTPNotFound()
@@ -362,11 +369,11 @@ def make_app(bridge: EclipseBridge) -> web.Application:
                 return web.Response(body=body, content_type=resp.content_type or "image/jpeg")
 
         if action in ("stream", "download"):
-            tid = request.query.get("id", "")
+            tid = params.get("id", "")
             stream_info = await bridge.fetch_json(f"/stream/{tid}")
             stream_url = stream_info.get("url")
             if not stream_url or not bridge.session:
-                return subsonic_error(request, 70, "Stream URL unavailable")
+                return subsonic_error(params, 70, "Stream URL unavailable")
 
             req_headers = {}
             if "Range" in request.headers:
@@ -387,9 +394,9 @@ def make_app(bridge: EclipseBridge) -> web.Application:
                 return out
 
         if action == "scrobble":
-            return subsonic_response(request, {})
+            return subsonic_response(params, {})
 
-        return subsonic_error(request, 0, f"Unsupported action: {action}")
+        return subsonic_error(params, 0, f"Unsupported action: {action}")
 
     app.router.add_get("/rest/{action}", handle_rest)
     app.router.add_post("/rest/{action}", handle_rest)
