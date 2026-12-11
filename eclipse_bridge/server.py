@@ -255,6 +255,40 @@ def make_app(bridge: EclipseBridge) -> web.Application:
         if action == "getOpenSubsonicExtensions":
             return subsonic_response(request, {"openSubsonicExtensions": []})
 
+        if action == "getUser":
+            uname = request.query.get("username") or bridge.username
+            return subsonic_response(request, {
+                "user": {
+                    "username": uname,
+                    "scrobblingEnabled": False,
+                    "adminRole": True,
+                    "settingsRole": True,
+                    "downloadRole": True,
+                    "uploadRole": False,
+                    "playlistRole": True,
+                    "coverArtRole": True,
+                    "commentRole": False,
+                    "podcastRole": False,
+                    "streamRole": True,
+                    "jukeboxRole": False,
+                    "shareRole": False,
+                    "folder": [1],
+                }
+            })
+
+        if action == "getScanStatus":
+            return subsonic_response(request, {"scanStatus": {"scanning": False, "count": len(bridge.tracks)}})
+
+        if action == "getGenres":
+            return subsonic_response(request, {"genres": {"genre": []}})
+
+        if action in ("getStarred", "getStarred2"):
+            key = "starred2" if action == "getStarred2" else "starred"
+            return subsonic_response(request, {key: {"artist": [], "album": [], "song": []}})
+
+        if action in ("getPodcasts", "getInternetRadioStations", "getBookmarks"):
+            return subsonic_response(request, {})
+
         if action == "getMusicFolders":
             return subsonic_response(
                 request, {"musicFolders": {"musicFolder": [{"id": 1, "name": "Eclipse"}]}}
