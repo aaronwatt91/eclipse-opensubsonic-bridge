@@ -297,6 +297,25 @@ def make_app(bridge: EclipseBridge) -> web.Application:
         if action in ("getPodcasts", "getInternetRadioStations", "getBookmarks"):
             return subsonic_response(params, {})
 
+        if action == "getLyrics":
+            return subsonic_response(params, {"lyrics": {}})
+
+        if action == "getLyricsBySongId":
+            return subsonic_response(params, {"lyricsList": {"structuredLyrics": []}})
+
+        if action in ("getSimilarSongs", "getSimilarSongs2"):
+            key = "similarSongs2" if action == "getSimilarSongs2" else "similarSongs"
+            return subsonic_response(params, {key: {"song": []}})
+
+        if action == "getTopSongs":
+            return subsonic_response(params, {"topSongs": {"song": []}})
+
+        if action == "getArtistInfo2":
+            return subsonic_response(params, {"artistInfo2": {}})
+
+        if action == "getAlbumInfo2":
+            return subsonic_response(params, {"albumInfo": {}})
+
         if action == "getMusicFolders":
             return subsonic_response(
                 params, {"musicFolders": {"musicFolder": [{"id": 1, "name": "Eclipse"}]}}
