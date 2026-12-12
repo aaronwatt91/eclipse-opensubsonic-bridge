@@ -298,7 +298,7 @@ def make_app(bridge: EclipseBridge) -> web.Application:
             return subsonic_response(params, {})
 
         if action == "getLyrics":
-            return subsonic_response(params, {"lyrics": {}})
+            return subsonic_response(params, {"lyrics": {"value": ""}})
 
         if action == "getLyricsBySongId":
             return subsonic_response(params, {"lyricsList": {"structuredLyrics": []}})
