@@ -164,6 +164,7 @@ class EclipseBridge:
             "coverArt": f"alb_{aid}" if art else None,
             "songCount": int(a.get("trackCount") or len(a.get("tracks") or []) or 1),
             "duration": int(a.get("duration") or 0),
+            "created": "2026-01-01T00:00:00Z",
         }
         if a.get("year"):
             album["year"] = int(a["year"])
