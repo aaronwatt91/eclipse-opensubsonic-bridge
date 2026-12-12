@@ -127,7 +127,6 @@ class EclipseBridge:
         suffix = "m4a" if fmt in ("aac", "alac", "mp4", "fmp4") else fmt
         song = {
             "id": tid,
-            "parent": f"alb_{t.get('albumId', tid)}",
             "isDir": False,
             "title": title,
             "album": album,
@@ -141,6 +140,7 @@ class EclipseBridge:
             "isVideo": False,
         }
         if t.get("albumId"):
+            song["parent"] = str(t["albumId"])
             song["albumId"] = str(t["albumId"])
         if t.get("artistId"):
             song["artistId"] = str(t["artistId"])
@@ -335,7 +335,26 @@ def make_app(bridge: EclipseBridge) -> web.Application:
             sid = params.get("id", "")
             song = bridge.tracks.get(sid)
             if not song:
-                return subsonic_error(params, 70, "Song not found")
+                stream_info = await bridge.fetch_json(f"/stream/{sid}")
+                if stream_info.get("url"):
+                    fmt = (stream_info.get("format") or stream_info.get("codec") or "flac").lower()
+                    suffix = "m4a" if fmt in ("aac", "alac", "mp4", "fmp4") else fmt
+                    song = {
+                        "id": sid,
+                        "isDir": False,
+                        "title": f"Track {sid}",
+                        "album": "Eclipse",
+                        "artist": "Eclipse",
+                        "track": 1,
+                        "duration": 0,
+                        "suffix": suffix,
+                        "contentType": f"audio/{suffix}",
+                        "type": "music",
+                        "isVideo": False,
+                    }
+                    bridge.tracks[sid] = song
+                else:
+                    return subsonic_error(params, 70, "Song not found")
             return subsonic_response(params, {"song": song})
 
         if action == "getAlbum":
@@ -387,6 +406,9 @@ def make_app(bridge: EclipseBridge) -> web.Application:
                 for h in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
                     if h in upstream.headers:
                         resp_headers[h] = upstream.headers[h]
+                fmt = (stream_info.get("format") or stream_info.get("codec") or "").lower()
+                if fmt and resp_headers.get("Content-Type", "").startswith("application/octet-stream"):
+                    resp_headers["Content-Type"] = f"audio/{'mp4' if fmt in ('aac', 'alac', 'm4a') else fmt}"
                 out = web.StreamResponse(status=upstream.status, headers=resp_headers)
                 await out.prepare(request)
                 async for chunk in upstream.content.iter_chunked(65536):
