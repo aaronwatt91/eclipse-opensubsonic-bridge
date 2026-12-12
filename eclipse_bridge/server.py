@@ -66,6 +66,32 @@ class EclipseBridge:
         self.albums: dict[str, dict] = {}
         self.artists: dict[str, dict] = {}
         self.artwork: dict[str, str] = {}
+        self.cache_file = "/data/cache.json" if os.path.isdir("/data") else "/tmp/eclipse_bridge_cache.json"
+        self._load_cache()
+
+    def _load_cache(self) -> None:
+        if os.path.isfile(self.cache_file):
+            try:
+                with open(self.cache_file, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                self.tracks = d.get("tracks", {})
+                self.albums = d.get("albums", {})
+                self.artists = d.get("artists", {})
+                self.artwork = d.get("artwork", {})
+            except Exception as e:
+                log.warning("Failed to load cache: %s", e)
+
+    def _save_cache(self) -> None:
+        try:
+            with open(self.cache_file, "w", encoding="utf-8") as f:
+                json.dump({
+                    "tracks": self.tracks,
+                    "albums": self.albums,
+                    "artists": self.artists,
+                    "artwork": self.artwork,
+                }, f)
+        except Exception as e:
+            log.warning("Failed to save cache: %s", e)
 
     async def start(self) -> None:
         self.session = ClientSession(timeout=ClientTimeout(total=20))
@@ -348,6 +374,7 @@ def make_app(bridge: EclipseBridge) -> web.Application:
             albums = [a for al in data.get("albums", []) if (a := bridge._cache_album(al))]
             artists = [ar for a in data.get("artists", []) if (ar := bridge._cache_artist(a))]
             key = "searchResult3" if action == "search3" else "searchResult2"
+            bridge._save_cache()
             return subsonic_response(params, {key: {"artist": artists, "album": albums, "song": songs}})
 
         if action == "getSong":
@@ -383,6 +410,7 @@ def make_app(bridge: EclipseBridge) -> web.Application:
             if not album:
                 return subsonic_error(params, 70, "Album not found")
             songs = [s for t in (data.get("tracks") or []) if (s := bridge._cache_track(t))]
+            bridge._save_cache()
             return subsonic_response(params, {"album": {**album, "song": songs}})
 
         if action == "getArtist":
